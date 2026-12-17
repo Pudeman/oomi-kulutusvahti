@@ -64,7 +64,31 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <script>
 const BASE='https://public-data.volton.energy/v1/day-ahead-spot-fi/';
 const VAT=1.255;
-const $=id=>document.getElementById(id);\nlet availableRows=[];\nlet monthAverage=null;\nconst QUARTER=15*60*1000;\nconst durationText=m=>m<60?m+' min':(Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''));\nconst fiTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit'}).format(d);\nconst fiDateTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);\nfunction renderBestWindow(){\n const minutes=Number($('duration').value),slots=minutes/15;\n $('durationLabel').textContent=durationText(minutes);\n const now=Date.now();\n const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);\n let best=null;\n for(let i=0;i+slots<=future.length;i++){\n  let sum=0,valid=true;\n  for(let j=0;j<slots;j++){if(j&&future[i+j].date.getTime()-future[i+j-1].date.getTime()!==QUARTER){valid=false;break;}sum+=future[i+j].price;}\n  if(!valid)continue;\n  const average=sum/slots;\n  if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end:new Date(future[i+slots-1].date.getTime()+QUARTER),average};\n }\n if(!best){$('bestWindow').innerHTML='<small class="neutral">Sopivaa aikaikkunaa ei löytynyt vielä.</small><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Päivitä myöhemmin, kun uusia varttihintoja julkaistaan.</div>';return;}\n const saving=monthAverage-best.average;\n $('bestWindow').innerHTML='<small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">'+fiDateTime(best.start)+'–'+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';\n}\n$('duration').addEventListener('input',renderBestWindow);
+const $=id=>document.getElementById(id);
+let availableRows=[];
+let monthAverage=null;
+const QUARTER=15*60*1000;
+const durationText=m=>m<60?m+' min':(Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''));
+const fiTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit'}).format(d);
+const fiDateTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);
+function renderBestWindow(){
+ const minutes=Number($('duration').value),slots=minutes/15;
+ $('durationLabel').textContent=durationText(minutes);
+ const now=Date.now();
+ const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);
+ let best=null;
+ for(let i=0;i+slots<=future.length;i++){
+  let sum=0,valid=true;
+  for(let j=0;j<slots;j++){if(j&&future[i+j].date.getTime()-future[i+j-1].date.getTime()!==QUARTER){valid=false;break;}sum+=future[i+j].price;}
+  if(!valid)continue;
+  const average=sum/slots;
+  if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end:new Date(future[i+slots-1].date.getTime()+QUARTER),average};
+ }
+ if(!best){$('bestWindow').innerHTML='<small class="neutral">Sopivaa aikaikkunaa ei löytynyt vielä.</small><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Päivitä myöhemmin, kun uusia varttihintoja julkaistaan.</div>';return;}
+ const saving=monthAverage-best.average;
+ $('bestWindow').innerHTML='<small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">'+fiDateTime(best.start)+'–'+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';
+}
+$('duration').addEventListener('input',renderBestWindow);
 const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
 const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
 const dateKey=d=>d.toISOString().slice(0,10);
@@ -85,7 +109,8 @@ async function load(){
   const all=[...seen.values()].sort((a,b)=>a.date-b.date);
   const monthRows=all.filter(x=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(x.date);return p===year+'-'+now.month;});
   if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt. Yritä hetken kuluttua uudelleen.');
-  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;\n  availableRows=all;monthAverage=avg;renderBestWindow();
+  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
+  availableRows=all;monthAverage=avg;renderBestWindow();
   const below=Math.abs(diff)<0.0001;
   $('current').innerHTML=fmt(latest.price)+' <span class="unit">sis. ALV</span>';
   $('average').textContent=fmt(avg);
