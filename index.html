@@ -59,19 +59,31 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <p class="note"><span class="green">Vihreä</span>: varttihinta on kuukauden keskiarvoa edullisempi. <span class="red">Punainen</span>: varttihinta on keskiarvoa kalliimpi.</p>
 <p class="note">Vertailu käyttää kuukauden julkaistujen varttihintojen tavallista keskiarvoa. Se ei ole Oomin laskutus- tai kulutuspainotettu keskihinta eikä lue kodin sähkönkulutusta. Näyttöhinnassa on mukana 25,5 % ALV.</p>
 </section>
-<div class="footer">Hintatiedot: Volton Public Data API · Päivittyy noin 5 minuutin välein sovelluksen ollessa auki.<br>Ei Oomin virallinen sovellus.</div>
+<div class="footer">Hintatiedot: Volton Public Data API · Tarkistaa uusimman hintasyötteen 5 minuutin välein sovelluksen ollessa auki. Hintalähde päivittyy yleensä tunnin välein.<br>Ei Oomin virallinen sovellus.</div>
 </main>
 <script>
 const BASE='https://public-data.volton.energy/v1/day-ahead-spot-fi/';
-const VAT=1.255;
+const VAT=1.255, QUARTER=15*60*1000;
 const $=id=>document.getElementById(id);
-let availableRows=[];
-let monthAverage=null;
-const QUARTER=15*60*1000;
+let availableRows=[],monthAverage=null,loading=false;
 const durationText=m=>m<60?m+' min':(Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''));
 const fiTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit'}).format(d);
 const fiDateTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);
+const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
+const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
+async function getJson(url){
+ const r=await fetch(url+'?_= '+Date.now(),{cache:'no-store'});
+ if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);
+ return r.json();
+}
+function extractRows(data){return Array.isArray(data?.rows)?data.rows:Array.isArray(data)?data:[];}
+function priceOf(row){
+ const v=Number(row.price_eur_mwh);
+ return Number.isFinite(v)?v/10*VAT:null;
+}
+function monthKey(d){return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(d);}
 function renderBestWindow(){
+ if(monthAverage===null)return;
  const minutes=Number($('duration').value),slots=minutes/15;
  $('durationLabel').textContent=durationText(minutes);
  const now=Date.now();
@@ -84,47 +96,74 @@ function renderBestWindow(){
   const average=sum/slots;
   if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end:new Date(future[i+slots-1].date.getTime()+QUARTER),average};
  }
- if(!best){$('bestWindow').className='result-box no-window';$('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#ff858a;margin-bottom:8px">⚠ Sopivaa aikaikkunaa ei löytynyt</div><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Päivitä myöhemmin, kun uusia varttihintoja julkaistaan.</div>';return;}
+ if(!best){$('bestWindow').className='result-box no-window';$('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#ff858a;margin-bottom:8px">⚠ Sopivaa aikaikkunaa ei löytynyt</div><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Haku päivittyy automaattisesti uusien hintojen tullessa saataville.</div>';return;}
  const saving=monthAverage-best.average;
  $('bestWindow').className='result-box good-window';
  $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#63e6ad;margin-bottom:8px">✓ Sopiva aikaikkuna löytyi!</div><small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">'+fiDateTime(best.start)+'–'+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';
 }
 $('duration').addEventListener('input',renderBestWindow);
-const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
-const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
-const dateKey=d=>d.toISOString().slice(0,10);
-async function getJson(url){const sep=url.includes('?')?'&':'?';const r=await fetch(url+sep+'_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);return r.json();}
-function extractRows(data){if(Array.isArray(data))return data;if(Array.isArray(data?.rows))return data.rows;if(Array.isArray(data?.data))return data.data;return [];}
-function priceOf(row){const v=Number(row.price_eur_mwh??row.price??row.value);return Number.isFinite(v)?v/10*VAT:null;}
 async function load(){
- $('message').textContent='Haetaan ajantasaisia hintatietoja…';
+ if(loading)return;
+ loading=true;
+ $('refresh').disabled=true;
+ $('message').textContent='Haetaan uusinta hintasyötettä…';
  try{
-  const now=helsinkiParts(),year=Number(now.year),month=Number(now.month),today=now.year+'-'+now.month+'-'+now.day;
-  const days=new Date(year,month,0).getDate();
-  const dates=Array.from({length:days},(_,i)=>year+'-'+now.month+'-'+String(i+1).padStart(2,'0')).filter(d=>d<=today);
-  const responses=await Promise.allSettled(dates.map(d=>getJson(BASE+d+'.json')));
-  let rows=responses.flatMap(x=>x.status==='fulfilled'?extractRows(x.value):[]);
-  try{rows=rows.concat(extractRows(await getJson(BASE+'latest.json')))}catch(e){}
+  const now=helsinkiParts(),year=Number(now.year),month=now.month,today=now.year+'-'+month+'-'+now.day;
+  // Päiväarkistot täydentävät kuukauden keskiarvoa; rolling latest tuo mukaan myös huomisen hinnat.
+  const dayCount=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Helsinki',day:'2-digit'}).format(new Date(year,Number(month),0)));
+  const dates=Array.from({length:dayCount},(_,i)=>year+'-'+month+'-'+String(i+1).padStart(2,'0')).filter(d=>d<=today);
+  const [latestData,...archiveResults]=await Promise.all([
+   getJson(BASE+'latest.json'),
+   ...dates.map(d=>getJson(BASE+d+'.json').catch(()=>null))
+  ]);
+  const latestRows=extractRows(latestData);
+  if(!latestRows.length)throw Error('Uusin hintasyöte ei sisältänyt hintoja.');
   const seen=new Map();
-  for(const row of rows){const t=row.mtu_start??row.start??row.timestamp; if(!t)continue;const d=new Date(t);if(!Number.isFinite(d.getTime()))continue;const key=d.toISOString();const p=priceOf(row);if(p!==null)seen.set(key,{date:d,price:p});}
+  // Arkisto ensin, uusin syöte viimeiseksi: mahdolliset päivittyneet rivit voittavat.
+  for(const data of archiveResults)for(const row of extractRows(data)){
+   const d=new Date(row.mtu_start),p=priceOf(row);
+   if(Number.isFinite(d.getTime())&&p!==null)seen.set(d.toISOString(),{date:d,price:p});
+  }
+  for(const row of latestRows){
+   const d=new Date(row.mtu_start),p=priceOf(row);
+   if(Number.isFinite(d.getTime())&&p!==null)seen.set(d.toISOString(),{date:d,price:p});
+  }
   const all=[...seen.values()].sort((a,b)=>a.date-b.date);
-  const monthRows=all.filter(x=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(x.date);return p===year+'-'+now.month;});
-  if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt. Yritä hetken kuluttua uudelleen.');
-  const nowMs=Date.now();const pastRows=monthRows.filter(x=>x.date.getTime()<=nowMs);const latest=pastRows.length?pastRows[pastRows.length-1]:monthRows[0];const isCurrent=nowMs>=latest.date.getTime()&&nowMs<latest.date.getTime()+QUARTER;const avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
+  const monthRows=all.filter(x=>monthKey(x.date)===year+'-'+month);
+  if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt.');
+  const nowMs=Date.now(),currentStart=Math.floor(nowMs/QUARTER)*QUARTER;
+  const current=all.find(x=>x.date.getTime()===currentStart);
+  const past=all.filter(x=>x.date.getTime()<=nowMs).sort((a,b)=>b.date-a.date);
+  const chosen=current||past[0];
+  if(!chosen)throw Error('Voimassa olevaa tai aiempaa varttihintaa ei löytynyt.');
+  const avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=chosen.price-avg;
   availableRows=all;monthAverage=avg;renderBestWindow();
   const below=Math.abs(diff)<0.0001;
-  $('current').innerHTML=fmt(latest.price)+' <span class="unit">sis. ALV</span>';
+  $('current').innerHTML=fmt(chosen.price)+' <span class="unit">sis. ALV</span>';
   $('average').textContent=fmt(avg);
   $('difference').textContent=(diff>0?'+':'')+diff.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt';
   $('difference').className=diff<0?'green':diff>0?'red':'neutral';
   $('status').innerHTML='<span class="dot" style="background:'+(below?'var(--yellow)':diff<0?'var(--green)':'var(--red)')+'"></span><span class="'+(below?'neutral':diff<0?'green':'red')+'">'+(below?'Lähellä kuukauden keskiarvoa':diff<0?'Alle kuukauden keskiarvon':'Yli kuukauden keskiarvon')+'</span>';
-  $('period').textContent=(isCurrent?'Voimassa oleva vartti: ':'Viimeisin julkaistu vartti: ')+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(latest.date)+'–'+fiTime(new Date(latest.date.getTime()+QUARTER))+' · sis. ALV 25,5 %';
-  $('updated').textContent='Päivitetty '+new Intl.DateTimeFormat('fi-FI',{timeStyle:'short'}).format(new Date());
-  $('count').textContent=monthRows.length+' hintapistettä';
-  $('message').textContent='';
- }catch(e){$('message').textContent=e.message+' Tarkista verkkoyhteys.';}
+  const isCurrent=!!current;
+  $('period').textContent=(isCurrent?'Voimassa oleva vartti: ':'Viimeisin saatavilla oleva vartti: ')+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(chosen.date)+'–'+fiTime(new Date(chosen.date.getTime()+QUARTER))+' · sis. ALV 25,5 %';
+  const fetchedAt=new Date();
+  const generated=latestData.generated_at?new Date(latestData.generated_at):null;
+  const sourceText=generated&&Number.isFinite(generated.getTime())?' · lähde '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(generated):'';
+  const stale=generated&&Number.isFinite(generated.getTime())&&(fetchedAt-generated)>2*60*60*1000;
+  $('updated').textContent='Haettu '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',timeStyle:'short'}).format(fetchedAt)+sourceText;
+  $('count').textContent=monthRows.length+' varttia';
+  $('message').textContent=stale?'Huomio: hintalähteen aineisto on yli 2 tuntia vanhaa. Uusimmat julkaistut hinnat eivät välttämättä vielä näy.':'';
+ }catch(e){
+  $('message').textContent='Hintojen päivitys epäonnistui: '+e.message+' Näytössä voi olla aiemmin haettu tieto.';
+ }finally{
+  loading=false;
+  $('refresh').disabled=false;
+ }
 }
-$('refresh').addEventListener('click',load);load();setInterval(()=>{if(document.visibilityState==='visible')load();},300000);
+$('refresh').addEventListener('click',load);
+load();
+setInterval(()=>{if(document.visibilityState==='visible')load();},300000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load();});
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
