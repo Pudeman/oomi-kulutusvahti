@@ -93,7 +93,7 @@ $('duration').addEventListener('input',renderBestWindow);
 const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
 const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
 const dateKey=d=>d.toISOString().slice(0,10);
-async function getJson(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);return r.json();}
+async function getJson(url){const sep=url.includes('?')?'&':'?';const r=await fetch(url+sep+'_='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);return r.json();}
 function extractRows(data){if(Array.isArray(data))return data;if(Array.isArray(data?.rows))return data.rows;if(Array.isArray(data?.data))return data.data;return [];}
 function priceOf(row){const v=Number(row.price_eur_mwh??row.price??row.value);return Number.isFinite(v)?v/10*VAT:null;}
 async function load(){
@@ -110,7 +110,7 @@ async function load(){
   const all=[...seen.values()].sort((a,b)=>a.date-b.date);
   const monthRows=all.filter(x=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(x.date);return p===year+'-'+now.month;});
   if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt. Yritä hetken kuluttua uudelleen.');
-  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
+  const nowMs=Date.now();const pastRows=monthRows.filter(x=>x.date.getTime()<=nowMs);const latest=pastRows.length?pastRows[pastRows.length-1]:monthRows[0];const isCurrent=nowMs>=latest.date.getTime()&&nowMs<latest.date.getTime()+QUARTER;const avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
   availableRows=all;monthAverage=avg;renderBestWindow();
   const below=Math.abs(diff)<0.0001;
   $('current').innerHTML=fmt(latest.price)+' <span class="unit">sis. ALV</span>';
@@ -118,7 +118,7 @@ async function load(){
   $('difference').textContent=(diff>0?'+':'')+diff.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt';
   $('difference').className=diff<0?'green':diff>0?'red':'neutral';
   $('status').innerHTML='<span class="dot" style="background:'+(below?'var(--yellow)':diff<0?'var(--green)':'var(--red)')+'"></span><span class="'+(below?'neutral':diff<0?'green':'red')+'">'+(below?'Lähellä kuukauden keskiarvoa':diff<0?'Alle kuukauden keskiarvon':'Yli kuukauden keskiarvon')+'</span>';
-  $('period').textContent='Vartti: '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(latest.date)+' · sis. ALV 25,5 %';
+  $('period').textContent=(isCurrent?'Voimassa oleva vartti: ':'Viimeisin julkaistu vartti: ')+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(latest.date)+'–'+fiTime(new Date(latest.date.getTime()+QUARTER))+' · sis. ALV 25,5 %';
   $('updated').textContent='Päivitetty '+new Intl.DateTimeFormat('fi-FI',{timeStyle:'short'}).format(new Date());
   $('count').textContent=monthRows.length+' hintapistettä';
   $('message').textContent='';
