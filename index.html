@@ -110,7 +110,7 @@ async function load(){
  try{
   const now=helsinkiParts(),year=Number(now.year),month=now.month,today=now.year+'-'+month+'-'+now.day;
   // Päiväarkistot täydentävät kuukauden keskiarvoa; rolling latest tuo mukaan myös huomisen hinnat.
-  const dayCount=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Helsinki',day:'2-digit'}).format(new Date(year,Number(month),0)));
+  const dayCount=new Date(Date.UTC(year,Number(month),0)).getUTCDate();
   const dates=Array.from({length:dayCount},(_,i)=>year+'-'+month+'-'+String(i+1).padStart(2,'0')).filter(d=>d<=today);
   const [latestData,...archiveResults]=await Promise.all([
    getJson(BASE+'latest.json'),
