@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Oomi-vahti">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>Oomi Kulutusvahti</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--panel:#1b2738;--muted:#aab7c8;--green:#19b879;--red:#f05d63;--yellow:#f3bd4f}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#17263a,#0d1421 65%);color:#f5f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+main{max-width:520px;margin:0 auto;padding:30px 0 28px}.eyebrow{color:#9fb0c4;font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+h1{font-size:29px;margin:7px 0 4px}.sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+.card{background:rgba(27,39,56,.94);border:1px solid #344256;border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 12px 35px #0003}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;padding:8px 12px;border-radius:30px;background:#344256}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--yellow)}.price{font-size:54px;font-weight:800;letter-spacing:-.05em;margin:12px 0 0;font-variant-numeric:tabular-nums}.unit{font-size:15px;color:var(--muted);font-weight:500;letter-spacing:0}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.metric{background:#111c2a;border-radius:15px;padding:14px}.metric small{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}.metric strong{font-size:20px;font-variant-numeric:tabular-nums}
+.green{color:var(--green)}.red{color:var(--red)}.neutral{color:var(--yellow)}
+.note{color:var(--muted);font-size:13px;line-height:1.55}.meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-top:18px}
+button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:15px;background:#dce8f8;color:#142033;width:100%;margin-top:12px}
+a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:center;padding:12px}
+#message{font-size:13px;color:var(--muted);margin-top:10px}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">Sähkön spot-hinnan seuranta</div>
+<h1>Oomi Kulutusvahti</h1>
+<p class="sub">Nykyinen varttihinta verrattuna tämän kuun keskiarvoon</p>
+<section class="card" aria-live="polite">
+<div id="status" class="status"><span class="dot"></span><span>Haetaan hintatietoja…</span></div>
+<div class="price" id="current">– <span class="unit">snt/kWh</span></div>
+<div class="note" id="period">Nykyinen / viimeisin julkaistu 15 minuutin hinta, sis. ALV 25,5 %</div>
+<div class="compare">
+<div class="metric"><small>Tämän kuun keskiarvo</small><strong id="average">–</strong></div>
+<div class="metric"><small>Ero keskiarvoon</small><strong id="difference">–</strong></div>
+</div>
+<div class="meta"><span id="updated">Päivitetään…</span><span id="count">–</span></div>
+<button id="refresh" type="button">Päivitä hinta</button>
+<div id="message" role="status"></div>
+</section>
+<section class="card">
+<strong>Miten värit toimivat?</strong>
+<p class="note"><span class="green">Vihreä</span>: varttihinta on kuukauden keskiarvoa edullisempi. <span class="red">Punainen</span>: varttihinta on keskiarvoa kalliimpi.</p>
+<p class="note">Vertailu käyttää kuukauden julkaistujen varttihintojen tavallista keskiarvoa. Se ei ole Oomin laskutus- tai kulutuspainotettu keskihinta eikä lue kodin sähkönkulutusta. Näyttöhinnassa on mukana 25,5 % ALV.</p>
+</section>
+<div class="footer">Hintatiedot: Volton Public Data API · Päivittyy noin 5 minuutin välein sovelluksen ollessa auki.<br>Ei Oomin virallinen sovellus.</div>
+</main>
+<script>
+const BASE='https://public-data.volton.energy/v1/day-ahead-spot-fi/';
+const VAT=1.255;
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
+const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
+const dateKey=d=>d.toISOString().slice(0,10);
+async function getJson(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);return r.json();}
+function extractRows(data){if(Array.isArray(data))return data;if(Array.isArray(data?.rows))return data.rows;if(Array.isArray(data?.data))return data.data;return [];}
+function priceOf(row){const v=Number(row.price_eur_mwh??row.price??row.value);return Number.isFinite(v)?v/10*VAT:null;}
+async function load(){
+ $('message').textContent='Haetaan ajantasaisia hintatietoja…';
+ try{
+  const now=helsinkiParts(),year=Number(now.year),month=Number(now.month),today=now.year+'-'+now.month+'-'+now.day;
+  const days=new Date(year,month,0).getDate();
+  const dates=Array.from({length:days},(_,i)=>year+'-'+now.month+'-'+String(i+1).padStart(2,'0')).filter(d=>d<=today);
+  const responses=await Promise.allSettled(dates.map(d=>getJson(BASE+d+'.json')));
+  let rows=responses.flatMap(x=>x.status==='fulfilled'?extractRows(x.value):[]);
+  try{rows=rows.concat(extractRows(await getJson(BASE+'latest.json')))}catch(e){}
+  const seen=new Map();
+  for(const row of rows){const t=row.mtu_start??row.start??row.timestamp; if(!t)continue;const d=new Date(t);if(!Number.isFinite(d.getTime()))continue;const key=d.toISOString();const p=priceOf(row);if(p!==null)seen.set(key,{date:d,price:p});}
+  const all=[...seen.values()].sort((a,b)=>a.date-b.date);
+  const monthRows=all.filter(x=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(x.date);return p===year+'-'+now.month;});
+  if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt. Yritä hetken kuluttua uudelleen.');
+  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
+  const below=Math.abs(diff)<0.0001;
+  $('current').innerHTML=fmt(latest.price)+' <span class="unit">sis. ALV</span>';
+  $('average').textContent=fmt(avg);
+  $('difference').textContent=(diff>0?'+':'')+diff.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt';
+  $('difference').className=diff<0?'green':diff>0?'red':'neutral';
+  $('status').innerHTML='<span class="dot" style="background:'+(below?'var(--yellow)':diff<0?'var(--green)':'var(--red)')+'"></span><span class="'+(below?'neutral':diff<0?'green':'red')+'">'+(below?'Lähellä kuukauden keskiarvoa':diff<0?'Alle kuukauden keskiarvon':'Yli kuukauden keskiarvon')+'</span>';
+  $('period').textContent='Vartti: '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',dateStyle:'short',timeStyle:'short'}).format(latest.date)+' · sis. ALV 25,5 %';
+  $('updated').textContent='Päivitetty '+new Intl.DateTimeFormat('fi-FI',{timeStyle:'short'}).format(new Date());
+  $('count').textContent=monthRows.length+' hintapistettä';
+  $('message').textContent='';
+ }catch(e){$('message').textContent=e.message+' Tarkista verkkoyhteys.';}
+}
+$('refresh').addEventListener('click',load);load();setInterval(()=>{if(document.visibilityState==='visible')load();},300000);
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
