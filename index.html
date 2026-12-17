@@ -72,7 +72,7 @@ const fiDateTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',
 const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
 const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
 async function getJson(url){
- const r=await fetch(url+'?_= '+Date.now(),{cache:'no-store'});
+ const r=await fetch(url+'?_='+Date.now(),{cache:'no-store'});
  if(!r.ok)throw Error('Hintapalvelu vastasi '+r.status);
  return r.json();
 }
