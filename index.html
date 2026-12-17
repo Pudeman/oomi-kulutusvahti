@@ -50,7 +50,7 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <input id="duration" type="range" min="15" max="360" step="15" value="90">
 <div class="meta"><span>15 min</span><span>6 tuntia</span></div>
 <div class="deadline-setting">
-  <label for="deadline">Valmis viimeistään</label>
+  <label for="deadline">Valmis viimeistään <span id="deadlineDay">tänään</span></label>
   <input id="deadline" type="time" value="22:15" step="900">
 </div>
 <div class="result-box" id="bestWindow">
@@ -113,6 +113,8 @@ function getDeadline(){
   const next=new Date(Date.UTC(y,m-1,d+1));
   deadline=helsinkiLocalToDate(next.getUTCFullYear(),next.getUTCMonth()+1,next.getUTCDate(),hour,minute);
  }
+ const deadlineParts=helsinkiDateParts(deadline);
+ $('deadlineDay').textContent=Number(deadlineParts.day)===d?'tänään':'huomenna';
  return deadline;
 }
 function findCheapestWindow(future,minutes,deadline){
