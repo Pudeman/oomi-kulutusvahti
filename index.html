@@ -23,6 +23,7 @@ h1{font-size:29px;margin:7px 0 4px}.sub{color:var(--muted);font-size:14px;margin
 .note{color:var(--muted);font-size:13px;line-height:1.55}.meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-top:18px}
 button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:15px;background:#dce8f8;color:#142033;width:100%;margin-top:12px}
 a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:center;padding:12px}
+.range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
 #message{font-size:13px;color:var(--muted);margin-top:10px}
 </style>
 </head>
@@ -42,6 +43,17 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <button id="refresh" type="button">Päivitä hinta</button>
 <div id="message" role="status"></div>
 </section>
+<section class="card" aria-live="polite">
+<strong>Halvin sopiva aikaikkuna</strong>
+<p class="note">Etsitään tulevista varttihinnoista yhtäjaksoinen jakso, jonka keskihinta ei ylitä tämän kuun keskihintaa.</p>
+<div class="range-head"><label for="duration">Aikaikkunan pituus</label><span class="range-value" id="durationLabel">1 h 30 min</span></div>
+<input id="duration" type="range" min="15" max="360" step="15" value="90">
+<div class="meta"><span>15 min</span><span>6 tuntia</span></div>
+<div class="result-box" id="bestWindow">
+<small>Haetaan halvinta sopivaa ajankohtaa…</small>
+</div>
+<p class="note" id="windowNote">Haku käyttää saatavilla olevia julkaistuja varttihintoja.</p>
+</section>
 <section class="card">
 <strong>Miten värit toimivat?</strong>
 <p class="note"><span class="green">Vihreä</span>: varttihinta on kuukauden keskiarvoa edullisempi. <span class="red">Punainen</span>: varttihinta on keskiarvoa kalliimpi.</p>
@@ -52,7 +64,7 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <script>
 const BASE='https://public-data.volton.energy/v1/day-ahead-spot-fi/';
 const VAT=1.255;
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);\nlet availableRows=[];\nlet monthAverage=null;\nconst QUARTER=15*60*1000;\nconst durationText=m=>m<60?m+' min':(Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''));\nconst fiTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit'}).format(d);\nconst fiDateTime=d=>new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d);\nfunction renderBestWindow(){\n const minutes=Number($('duration').value),slots=minutes/15;\n $('durationLabel').textContent=durationText(minutes);\n const now=Date.now();\n const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);\n let best=null;\n for(let i=0;i+slots<=future.length;i++){\n  let sum=0,valid=true;\n  for(let j=0;j<slots;j++){if(j&&future[i+j].date.getTime()-future[i+j-1].date.getTime()!==QUARTER){valid=false;break;}sum+=future[i+j].price;}\n  if(!valid)continue;\n  const average=sum/slots;\n  if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end:new Date(future[i+slots-1].date.getTime()+QUARTER),average};\n }\n if(!best){$('bestWindow').innerHTML='<small class="neutral">Sopivaa aikaikkunaa ei löytynyt vielä.</small><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Päivitä myöhemmin, kun uusia varttihintoja julkaistaan.</div>';return;}\n const saving=monthAverage-best.average;\n $('bestWindow').innerHTML='<small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">'+fiDateTime(best.start)+'–'+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';\n}\n$('duration').addEventListener('input',renderBestWindow);
 const fmt=n=>n.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh';
 const helsinkiParts=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return Object.fromEntries(p.map(x=>[x.type,x.value]));};
 const dateKey=d=>d.toISOString().slice(0,10);
@@ -73,7 +85,7 @@ async function load(){
   const all=[...seen.values()].sort((a,b)=>a.date-b.date);
   const monthRows=all.filter(x=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(x.date);return p===year+'-'+now.month;});
   if(!monthRows.length)throw Error('Tämän kuun hintatietoja ei löytynyt. Yritä hetken kuluttua uudelleen.');
-  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;
+  const latest=monthRows[monthRows.length-1],avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=latest.price-avg;\n  availableRows=all;monthAverage=avg;renderBestWindow();
   const below=Math.abs(diff)<0.0001;
   $('current').innerHTML=fmt(latest.price)+' <span class="unit">sis. ALV</span>';
   $('average').textContent=fmt(avg);
