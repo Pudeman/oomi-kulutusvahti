@@ -23,7 +23,7 @@ h1{font-size:29px;margin:7px 0 4px}.sub{color:var(--muted);font-size:14px;margin
 .note{color:var(--muted);font-size:13px;line-height:1.55}.meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-top:18px}
 button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:15px;background:#dce8f8;color:#142033;width:100%;margin-top:12px}
 a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:center;padding:12px}
-.range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px;border:1px solid transparent}.result-box.no-window{background:#3b2029;border:1px solid #f05d63;box-shadow:0 0 0 2px #f05d6333,0 0 18px #f05d6340;animation:warningPulse 2s ease-in-out infinite}.result-box.good-window{background:#173b31;border:1px solid #19b879;box-shadow:0 0 0 2px #19b87933,0 0 18px #19b87940;animation:successPulse 2s ease-in-out infinite}@keyframes successPulse{0%,100%{box-shadow:0 0 0 2px #19b87926,0 0 12px #19b87926}50%{box-shadow:0 0 0 3px #19b87970,0 0 22px #19b87960}}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
+.range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.deadline-setting{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;padding:13px 14px;background:#111c2a;border-radius:13px}.deadline-setting label{font-size:14px;color:var(--muted)}input[type=time]{background:#26364b;color:#fff;border:1px solid #52647c;border-radius:9px;padding:9px 10px;font:700 18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px;border:1px solid transparent}.result-box.no-window{background:#3b2029;border:1px solid #f05d63;box-shadow:0 0 0 2px #f05d6333,0 0 18px #f05d6340;animation:warningPulse 2s ease-in-out infinite}.result-box.good-window{background:#173b31;border:1px solid #19b879;box-shadow:0 0 0 2px #19b87933,0 0 18px #19b87940;animation:successPulse 2s ease-in-out infinite}@keyframes successPulse{0%,100%{box-shadow:0 0 0 2px #19b87926,0 0 12px #19b87926}50%{box-shadow:0 0 0 3px #19b87970,0 0 22px #19b87960}}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
 #message{font-size:13px;color:var(--muted);margin-top:10px}
 </style>
 </head>
@@ -49,6 +49,10 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <div class="range-head"><label for="duration">Aikaikkunan pituus</label><span class="range-value" id="durationLabel">1 h 30 min</span></div>
 <input id="duration" type="range" min="15" max="360" step="15" value="90">
 <div class="meta"><span>15 min</span><span>6 tuntia</span></div>
+<div class="deadline-setting">
+  <label for="deadline">Valmis viimeistään</label>
+  <input id="deadline" type="time" value="22:15" step="900">
+</div>
 <div class="result-box" id="bestWindow">
 <small>Haetaan halvinta sopivaa ajankohtaa…</small>
 </div>
@@ -82,26 +86,77 @@ function priceOf(row){
  return Number.isFinite(v)?v/10*VAT:null;
 }
 function monthKey(d){return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit'}).format(d);}
-function renderBestWindow(){
- if(monthAverage===null)return;
- const minutes=Number($('duration').value),slots=minutes/15;
- $('durationLabel').textContent=durationText(minutes);
- const now=Date.now();
- const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);
+function helsinkiDateParts(date){
+ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ return Object.fromEntries(p.map(x=>[x.type,x.value]));
+}
+function helsinkiTimeParts(date){
+ const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Helsinki',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
+ return Object.fromEntries(p.map(x=>[x.type,x.value]));
+}
+function helsinkiLocalToDate(y,m,d,h,min){
+ const target=Date.UTC(y,m-1,d,h,min);
+ let result=target;
+ for(let i=0;i<3;i++){
+  const p=helsinkiDateParts(new Date(result)),t=helsinkiTimeParts(new Date(result));
+  const represented=Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day),Number(t.hour),Number(t.minute));
+  result+=target-represented;
+ }
+ return new Date(result);
+}
+function getDeadline(){
+ const [hour,minute]=$('deadline').value.split(':').map(Number);
+ const now=new Date(),p=helsinkiDateParts(now);
+ let y=Number(p.year),m=Number(p.month),d=Number(p.day);
+ let deadline=helsinkiLocalToDate(y,m,d,hour,minute);
+ if(deadline.getTime()<=now.getTime()){
+  const next=new Date(Date.UTC(y,m-1,d+1));
+  deadline=helsinkiLocalToDate(next.getUTCFullYear(),next.getUTCMonth()+1,next.getUTCDate(),hour,minute);
+ }
+ return deadline;
+}
+function findCheapestWindow(future,minutes,deadline){
+ const slots=minutes/15;
  let best=null;
  for(let i=0;i+slots<=future.length;i++){
   let sum=0,valid=true;
-  for(let j=0;j<slots;j++){if(j&&future[i+j].date.getTime()-future[i+j-1].date.getTime()!==QUARTER){valid=false;break;}sum+=future[i+j].price;}
+  for(let j=0;j<slots;j++){
+   if(j&&future[i+j].date.getTime()-future[i+j-1].date.getTime()!==QUARTER){valid=false;break;}
+   sum+=future[i+j].price;
+  }
   if(!valid)continue;
+  const end=new Date(future[i+slots-1].date.getTime()+QUARTER);
+  if(end>deadline)continue;
   const average=sum/slots;
-  if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end:new Date(future[i+slots-1].date.getTime()+QUARTER),average};
+  if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end,average};
  }
- if(!best){$('bestWindow').className='result-box no-window';$('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#ff858a;margin-bottom:8px">⚠ Sopivaa aikaikkunaa ei löytynyt</div><div class="note">Saatavilla olevissa tulevissa hinnoissa ei ole '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Haku päivittyy automaattisesti uusien hintojen tullessa saataville.</div>';return;}
+ return best;
+}
+function renderBestWindow(){
+ if(monthAverage===null)return;
+ const minutes=Number($('duration').value),deadline=getDeadline();
+ $('durationLabel').textContent=durationText(minutes);
+ const now=Date.now();
+ const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);
+ const best=findCheapestWindow(future,minutes,deadline);
+ const deadlineLabel=fiDateTime(deadline);
+ if(!best){
+  $('bestWindow').className='result-box no-window';
+  $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#ff858a;margin-bottom:8px">⚠ Sopivaa aikaikkunaa ei löytynyt</div><div class="note">Ennen määräaikaa '+deadlineLabel+' ei löytynyt '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Haku päivittyy automaattisesti uusien hintojen tullessa saataville.</div>';
+  $('windowNote').textContent='Aikaikkunan tulee päättyä viimeistään valittuna kellonaikana.';
+  return;
+ }
  const saving=monthAverage-best.average;
  $('bestWindow').className='result-box good-window';
- $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#63e6ad;margin-bottom:8px">✓ Sopiva aikaikkuna löytyi!</div><small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">'+fiDateTime(best.start)+'–'+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';
+ $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#63e6ad;margin-bottom:8px">✓ Sopiva aikaikkuna löytyi!</div><small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">Käynnistä '+fiDateTime(best.start)+'</div><div class="result-time">Valmis '+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';
+ const extended=findCheapestWindow(future,minutes+15,new Date(deadline.getTime()+QUARTER));
+ if(extended&&extended.average<best.average-0.000001){
+  $('bestWindow').innerHTML+='<div style="margin-top:16px;padding-top:14px;border-top:1px solid #426b5e"><small class="green">💡 15 minuutin joustolla vielä edullisempi</small><div class="result-time">Käynnistä '+fiDateTime(extended.start)+'</div><div class="result-time">Valmis '+fiTime(extended.end)+'</div><div class="result-price green">'+fmt(extended.average)+'</div><div class="note">'+durationText(minutes+15)+' · '+(best.average-extended.average).toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alkuperäistä aikaikkunaa halvempi</div></div>';
+ }
+ $('windowNote').textContent='Aikaikkunan tulee valmistua viimeistään '+deadlineLabel+'. Vihreä lisäehdotus sallii valmistumisen 15 minuuttia myöhemmin, jos se on edullisempi.';
 }
 $('duration').addEventListener('input',renderBestWindow);
+$('deadline').addEventListener('input',renderBestWindow);
 async function load(){
  if(loading)return;
  loading=true;
