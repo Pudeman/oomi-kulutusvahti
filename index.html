@@ -107,7 +107,10 @@ function helsinkiLocalToDate(y,m,d,h,min){
 }
 function initializeDeadlineDate(){
  const p=helsinkiDateParts(new Date());
- $('deadlineDate').value=p.year+'-'+p.month+'-'+p.day;
+ const today=p.year+'-'+p.month+'-'+p.day;
+ let saved=null;
+ try{saved=localStorage.getItem('oomiDeadlineDate');}catch(e){}
+ $('deadlineDate').value=saved&&/^\\d{4}-\\d{2}-\\d{2}$/.test(saved)?saved:today;
 }
 function getDeadline(){
  const [year,month,day]=$('deadlineDate').value.split('-').map(Number);
@@ -120,7 +123,8 @@ function getDeadline(){
  const selectedKey=selected.year+selected.month+selected.day;
  const tomorrowDate=new Date(Date.UTC(Number(today.year),Number(today.month)-1,Number(today.day)+1));
  const tomorrowKey=String(tomorrowDate.getUTCFullYear())+String(tomorrowDate.getUTCMonth()+1).padStart(2,'0')+String(tomorrowDate.getUTCDate()).padStart(2,'0');
- $('deadlineDay').textContent=selectedKey===todayKey?'Valittu päivä: tänään':selectedKey===tomorrowKey?'Valittu päivä: huomenna':'Valittu päivä: '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'long',year:'numeric'}).format(deadline);
+ const timeLabel=String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0');
+ $('deadlineDay').textContent=selectedKey===todayKey?'Valmis tänään klo '+timeLabel:selectedKey===tomorrowKey?'Valmis huomenna klo '+timeLabel:'Valmis '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'long',year:'numeric'}).format(deadline)+' klo '+timeLabel;
  return deadline;
 }
 initializeDeadlineDate();
@@ -167,7 +171,12 @@ function renderBestWindow(){
 }
 $('duration').addEventListener('input',renderBestWindow);
 $('deadline').addEventListener('input',renderBestWindow);
-$('deadlineDate').addEventListener('input',renderBestWindow);
+$('deadlineDate').addEventListener('input',()=>{
+ try{localStorage.setItem('oomiDeadlineDate',$('deadlineDate').value);}catch(e){}
+ renderBestWindow();
+});
+// Päivitä tänään/huomenna-teksti myös keskiyöllä, vaikka hintadata ei muuttuisi.
+setInterval(()=>{if(document.visibilityState==='visible')renderBestWindow();},30000);
 async function load(){
  if(loading)return;
  loading=true;
