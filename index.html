@@ -23,7 +23,7 @@ h1{font-size:29px;margin:7px 0 4px}.sub{color:var(--muted);font-size:14px;margin
 .note{color:var(--muted);font-size:13px;line-height:1.55}.meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-top:18px}
 button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:15px;background:#dce8f8;color:#142033;width:100%;margin-top:12px}
 a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:center;padding:12px}
-.range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.deadline-setting{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;padding:13px 14px;background:#111c2a;border-radius:13px}.deadline-setting label{font-size:14px;color:var(--muted)}input[type=time]{background:#26364b;color:#fff;border:1px solid #52647c;border-radius:9px;padding:9px 10px;font:700 18px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px;border:1px solid transparent}.result-box.no-window{background:#3b2029;border:1px solid #f05d63;box-shadow:0 0 0 2px #f05d6333,0 0 18px #f05d6340;animation:warningPulse 2s ease-in-out infinite}.result-box.good-window{background:#173b31;border:1px solid #19b879;box-shadow:0 0 0 2px #19b87933,0 0 18px #19b87940;animation:successPulse 2s ease-in-out infinite}@keyframes successPulse{0%,100%{box-shadow:0 0 0 2px #19b87926,0 0 12px #19b87926}50%{box-shadow:0 0 0 3px #19b87970,0 0 22px #19b87960}}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
+.range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.deadline-setting{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;padding:13px 14px;background:#111c2a;border-radius:13px}.deadline-setting label{font-size:14px;color:var(--muted)}input[type=time],input[type=date]{background:#26364b;color:#fff;border:1px solid #52647c;border-radius:9px;padding:9px 10px;font:700 16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}.deadline-inputs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.deadline-inputs input[type=date]{width:145px}.deadline-inputs input[type=time]{width:105px}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px;border:1px solid transparent}.result-box.no-window{background:#3b2029;border:1px solid #f05d63;box-shadow:0 0 0 2px #f05d6333,0 0 18px #f05d6340;animation:warningPulse 2s ease-in-out infinite}.result-box.good-window{background:#173b31;border:1px solid #19b879;box-shadow:0 0 0 2px #19b87933,0 0 18px #19b87940;animation:successPulse 2s ease-in-out infinite}@keyframes successPulse{0%,100%{box-shadow:0 0 0 2px #19b87926,0 0 12px #19b87926}50%{box-shadow:0 0 0 3px #19b87970,0 0 22px #19b87960}}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
 #message{font-size:13px;color:var(--muted);margin-top:10px}
 </style>
 </head>
@@ -50,9 +50,10 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <input id="duration" type="range" min="15" max="360" step="15" value="90">
 <div class="meta"><span>15 min</span><span>6 tuntia</span></div>
 <div class="deadline-setting">
-  <label for="deadline">Valmis viimeistään <span id="deadlineDay">tänään</span></label>
-  <input id="deadline" type="time" value="22:15" step="900">
+  <label for="deadlineDate">Valmis viimeistään</label>
+  <div class="deadline-inputs"><input id="deadlineDate" type="date" aria-label="Valmistumispäivä"><input id="deadline" type="time" value="22:15" step="900" aria-label="Valmistumisaika"></div>
 </div>
+<p class="note" id="deadlineDay">Valittu päivä</p>
 <div class="result-box" id="bestWindow">
 <small>Haetaan halvinta sopivaa ajankohtaa…</small>
 </div>
@@ -104,19 +105,25 @@ function helsinkiLocalToDate(y,m,d,h,min){
  }
  return new Date(result);
 }
+function initializeDeadlineDate(){
+ const p=helsinkiDateParts(new Date());
+ $('deadlineDate').value=p.year+'-'+p.month+'-'+p.day;
+}
 function getDeadline(){
+ const [year,month,day]=$('deadlineDate').value.split('-').map(Number);
  const [hour,minute]=$('deadline').value.split(':').map(Number);
- const now=new Date(),p=helsinkiDateParts(now);
- let y=Number(p.year),m=Number(p.month),d=Number(p.day);
- let deadline=helsinkiLocalToDate(y,m,d,hour,minute);
- if(deadline.getTime()<=now.getTime()){
-  const next=new Date(Date.UTC(y,m-1,d+1));
-  deadline=helsinkiLocalToDate(next.getUTCFullYear(),next.getUTCMonth()+1,next.getUTCDate(),hour,minute);
- }
- const deadlineParts=helsinkiDateParts(deadline);
- $('deadlineDay').textContent=Number(deadlineParts.day)===d?'tänään':'huomenna';
+ if(!year||!month||!day||!Number.isFinite(hour)||!Number.isFinite(minute))return null;
+ const deadline=helsinkiLocalToDate(year,month,day,hour,minute);
+ const today=helsinkiDateParts(new Date());
+ const selected=helsinkiDateParts(deadline);
+ const todayKey=today.year+today.month+today.day;
+ const selectedKey=selected.year+selected.month+selected.day;
+ const tomorrowDate=new Date(Date.UTC(Number(today.year),Number(today.month)-1,Number(today.day)+1));
+ const tomorrowKey=String(tomorrowDate.getUTCFullYear())+String(tomorrowDate.getUTCMonth()+1).padStart(2,'0')+String(tomorrowDate.getUTCDate()).padStart(2,'0');
+ $('deadlineDay').textContent=selectedKey===todayKey?'Valittu päivä: tänään':selectedKey===tomorrowKey?'Valittu päivä: huomenna':'Valittu päivä: '+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'long',year:'numeric'}).format(deadline);
  return deadline;
 }
+initializeDeadlineDate();
 function findCheapestWindow(future,minutes,deadline){
  const slots=minutes/15;
  let best=null;
@@ -138,6 +145,7 @@ function renderBestWindow(){
  if(monthAverage===null)return;
  const minutes=Number($('duration').value),deadline=getDeadline();
  $('durationLabel').textContent=durationText(minutes);
+ if(!deadline){$('bestWindow').className='result-box no-window';$('bestWindow').textContent='Valitse valmistumispäivä ja kellonaika.';return;}
  const now=Date.now();
  const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);
  const best=findCheapestWindow(future,minutes,deadline);
@@ -159,6 +167,7 @@ function renderBestWindow(){
 }
 $('duration').addEventListener('input',renderBestWindow);
 $('deadline').addEventListener('input',renderBestWindow);
+$('deadlineDate').addEventListener('input',renderBestWindow);
 async function load(){
  if(loading)return;
  loading=true;
