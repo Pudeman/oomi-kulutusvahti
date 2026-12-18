@@ -50,6 +50,17 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <input id="duration" type="range" min="15" max="360" step="15" value="90">
 <div class="meta"><span>15 min</span><span>6 tuntia</span></div>
 <div class="deadline-setting">
+  <label for="startTime">Aikaisintaan</label>
+  <div class="deadline-inputs">
+    <div class="day-choice" role="group" aria-label="Aloituspäivä">
+      <button type="button" id="startToday" class="active" aria-pressed="true">Tänään</button>
+      <button type="button" id="startTomorrow" aria-pressed="false">Huomenna</button>
+    </div>
+    <input id="startTime" type="time" value="16:00" step="900" aria-label="Aikaisin aloitusaika">
+  </div>
+</div>
+<p class="note" id="startDay">Aloitus aikaisintaan tänään</p>
+<div class="deadline-setting">
   <label for="deadline">Valmis viimeistään</label>
   <div class="deadline-inputs">
     <div class="day-choice" role="group" aria-label="Valmistumispäivä">
@@ -111,7 +122,7 @@ function helsinkiLocalToDate(y,m,d,h,min){
  }
  return new Date(result);
 }
-let selectedDeadlineDate='';
+let selectedDeadlineDate='',selectedStartDate='';
 function isoDateFromParts(p){return p.year+'-'+p.month+'-'+p.day;}
 function shiftIsoDate(iso,days){
  const [y,m,d]=iso.split('-').map(Number);
@@ -120,10 +131,11 @@ function shiftIsoDate(iso,days){
 }
 function initializeDeadlineDate(){
  const today=isoDateFromParts(helsinkiDateParts(new Date()));
- let saved=null;
- try{saved=localStorage.getItem('oomiDeadlineDate');}catch(e){}
- selectedDeadlineDate=saved&&/^\d{4}-\d{2}-\d{2}$/.test(saved)&&saved>=today?saved:today;
- updateDeadlineDayChoice();
+ let savedDeadline=null,savedStart=null;
+ try{savedDeadline=localStorage.getItem('oomiDeadlineDate');savedStart=localStorage.getItem('oomiStartDate');}catch(e){}
+ selectedDeadlineDate=savedDeadline&&/^\d{4}-\d{2}-\d{2}$/.test(savedDeadline)&&savedDeadline>=today?savedDeadline:today;
+ selectedStartDate=savedStart&&/^\d{4}-\d{2}-\d{2}$/.test(savedStart)&&savedStart>=today?savedStart:today;
+ updateDeadlineDayChoice();updateStartDayChoice();
 }
 function updateDeadlineDayChoice(){
  const today=isoDateFromParts(helsinkiDateParts(new Date()));
@@ -138,6 +150,24 @@ function updateDeadlineDayChoice(){
  $('deadlineTomorrow').setAttribute('aria-pressed',String(isTomorrow));
  $('deadlineDay').textContent=isToday?'Valmis tänään':'Valmis huomenna';
 }
+function updateStartDayChoice(){
+ const today=isoDateFromParts(helsinkiDateParts(new Date()));
+ if(!selectedStartDate||selectedStartDate<today)selectedStartDate=today;
+ try{localStorage.setItem('oomiStartDate',selectedStartDate);}catch(e){}
+ const isToday=selectedStartDate===today;
+ $('startToday').classList.toggle('active',isToday);
+ $('startToday').setAttribute('aria-pressed',String(isToday));
+ $('startTomorrow').classList.toggle('active',!isToday);
+ $('startTomorrow').setAttribute('aria-pressed',String(!isToday));
+ $('startDay').textContent=isToday?'Aloitus aikaisintaan tänään':'Aloitus aikaisintaan huomenna';
+}
+function getStartTime(){
+ updateStartDayChoice();
+ const [year,month,day]=selectedStartDate.split('-').map(Number);
+ const [hour,minute]=$('startTime').value.split(':').map(Number);
+ if(!year||!month||!day||!Number.isFinite(hour)||!Number.isFinite(minute))return null;
+ return helsinkiLocalToDate(year,month,day,hour,minute);
+}
 function getDeadline(){
  updateDeadlineDayChoice();
  const [year,month,day]=selectedDeadlineDate.split('-').map(Number);
@@ -146,7 +176,7 @@ function getDeadline(){
  return helsinkiLocalToDate(year,month,day,hour,minute);
 }
 initializeDeadlineDate();
-function findCheapestWindow(future,minutes,deadline){
+function findCheapestWindow(future,minutes,startTime,deadline){
  const slots=minutes/15;
  let best=null;
  for(let i=0;i+slots<=future.length;i++){
@@ -157,7 +187,7 @@ function findCheapestWindow(future,minutes,deadline){
   }
   if(!valid)continue;
   const end=new Date(future[i+slots-1].date.getTime()+QUARTER);
-  if(end>deadline)continue;
+  if(future[i].date<startTime||end>deadline)continue;
   const average=sum/slots;
   if(average<=monthAverage+0.000001&&(!best||average<best.average))best={start:future[i].date,end,average};
  }
@@ -165,30 +195,40 @@ function findCheapestWindow(future,minutes,deadline){
 }
 function renderBestWindow(){
  if(monthAverage===null)return;
- const minutes=Number($('duration').value),deadline=getDeadline();
+ const minutes=Number($('duration').value),startTime=getStartTime(),deadline=getDeadline();
  $('durationLabel').textContent=durationText(minutes);
- if(!deadline){$('bestWindow').className='result-box no-window';$('bestWindow').textContent='Valitse valmistumispäivä ja kellonaika.';return;}
+ if(!startTime||!deadline){$('bestWindow').className='result-box no-window';$('bestWindow').textContent='Valitse aloitus- ja valmistumisajat.';return;}
+ if(startTime>=deadline){$('bestWindow').className='result-box no-window';$('bestWindow').textContent='Aikaisin aloitusajan tulee olla ennen viimeistä valmistumisaikaa.';$('windowNote').textContent='Tarkista aloitus- ja valmistumisajan päivämäärät sekä kellonajat.';return;}
  const now=Date.now();
  const future=availableRows.filter(x=>x.date.getTime()>=now-30000).sort((a,b)=>a.date-b.date);
- const best=findCheapestWindow(future,minutes,deadline);
- const deadlineLabel=fiDateTime(deadline);
+ const best=findCheapestWindow(future,minutes,startTime,deadline);
+ const startLabel=fiDateTime(startTime),deadlineLabel=fiDateTime(deadline);
  if(!best){
   $('bestWindow').className='result-box no-window';
   $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#ff858a;margin-bottom:8px">⚠ Sopivaa aikaikkunaa ei löytynyt</div><div class="note">Ennen määräaikaa '+deadlineLabel+' ei löytynyt '+durationText(minutes)+' jaksoa, jonka keskihinta olisi enintään '+fmt(monthAverage)+'. Haku päivittyy automaattisesti uusien hintojen tullessa saataville.</div>';
-  $('windowNote').textContent='Aikaikkunan tulee päättyä viimeistään valittuna kellonaikana.';
+  $('windowNote').textContent='Aikaikkunan tulee alkaa aikaisintaan '+startLabel+' ja päättyä viimeistään '+deadlineLabel+'.';
   return;
  }
  const saving=monthAverage-best.average;
  $('bestWindow').className='result-box good-window';
  $('bestWindow').innerHTML='<div style="font-size:16px;font-weight:800;color:#63e6ad;margin-bottom:8px">✓ Sopiva aikaikkuna löytyi!</div><small class="green">Halvin kuukauden keskiarvon alittava aikaikkuna</small><div class="result-time">Käynnistä '+fiDateTime(best.start)+'</div><div class="result-time">Valmis '+fiTime(best.end)+'</div><div class="result-price green">'+fmt(best.average)+'</div><div class="note">'+durationText(minutes)+' · '+saving.toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alle kuukauden keskiarvon</div>';
- const extended=findCheapestWindow(future,minutes,new Date(deadline.getTime()+QUARTER));
+ const extended=findCheapestWindow(future,minutes,startTime,new Date(deadline.getTime()+QUARTER));
  if(extended&&extended.average<best.average-0.000001){
   $('bestWindow').innerHTML+='<div style="margin-top:16px;padding-top:14px;border-top:1px solid #426b5e"><small class="green">💡 15 minuutin joustolla vielä edullisempi</small><div class="result-time">Käynnistä '+fiDateTime(extended.start)+'</div><div class="result-time">Valmis '+fiTime(extended.end)+'</div><div class="result-price green">'+fmt(extended.average)+'</div><div class="note">'+durationText(minutes)+' · '+(best.average-extended.average).toLocaleString('fi-FI',{minimumFractionDigits:2,maximumFractionDigits:2})+' snt/kWh alkuperäistä aikaikkunaa halvempi</div></div>';
  }
- $('windowNote').textContent='Aikaikkunan tulee valmistua viimeistään '+deadlineLabel+'. Vihreä lisäehdotus sallii valmistumisen 15 minuuttia myöhemmin, jos se on edullisempi.';
+ $('windowNote').textContent='Aikaikkunan tulee alkaa aikaisintaan '+startLabel+' ja valmistua viimeistään '+deadlineLabel+'. Vihreä lisäehdotus sallii valmistumisen 15 minuuttia myöhemmin, jos se on edullisempi.';
 }
 $('duration').addEventListener('input',renderBestWindow);
+$('startTime').addEventListener('input',renderBestWindow);
 $('deadline').addEventListener('input',renderBestWindow);
+$('startToday').addEventListener('click',()=>{
+ selectedStartDate=isoDateFromParts(helsinkiDateParts(new Date()));
+ updateStartDayChoice();renderBestWindow();
+});
+$('startTomorrow').addEventListener('click',()=>{
+ selectedStartDate=shiftIsoDate(isoDateFromParts(helsinkiDateParts(new Date())),1);
+ updateStartDayChoice();renderBestWindow();
+});
 $('deadlineToday').addEventListener('click',()=>{
  selectedDeadlineDate=isoDateFromParts(helsinkiDateParts(new Date()));
  updateDeadlineDayChoice();renderBestWindow();
@@ -198,7 +238,7 @@ $('deadlineTomorrow').addEventListener('click',()=>{
  updateDeadlineDayChoice();renderBestWindow();
 });
 // Päivitä päivävalinta keskiyöllä myös sovelluksen ollessa auki.
-setInterval(()=>{if(document.visibilityState==='visible'){updateDeadlineDayChoice();renderBestWindow();}},30000);
+setInterval(()=>{if(document.visibilityState==='visible'){updateDeadlineDayChoice();updateStartDayChoice();renderBestWindow();}},30000);
 async function load(){
  if(loading)return;
  loading=true;
