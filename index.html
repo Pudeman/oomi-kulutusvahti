@@ -25,6 +25,16 @@ button{border:0;border-radius:13px;padding:13px 16px;font-weight:700;font-size:1
 a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:center;padding:12px}
 .range-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.range-value{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#7eb8ff;margin:18px 0 8px}.deadline-setting{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;padding:13px 14px;background:#111c2a;border-radius:13px}.deadline-setting label{font-size:14px;color:var(--muted)}input[type=time],input[type=date]{background:#26364b;color:#fff;border:1px solid #52647c;border-radius:9px;padding:9px 10px;font:700 16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}.deadline-inputs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.deadline-inputs input[type=time]{width:105px}.day-choice{display:flex;gap:6px}.day-choice button{width:auto;margin:0;padding:9px 12px;border:1px solid #52647c;background:#26364b;color:#dce8f8;font-size:14px}.day-choice button.active{background:#dce8f8;color:#142033;border-color:#dce8f8}.result-box{background:#111c2a;border-radius:15px;padding:16px;margin-top:16px;border:1px solid transparent}.result-box.no-window{background:#3b2029;border:1px solid #f05d63;box-shadow:0 0 0 2px #f05d6333,0 0 18px #f05d6340;animation:warningPulse 2s ease-in-out infinite}.result-box.good-window{background:#173b31;border:1px solid #19b879;box-shadow:0 0 0 2px #19b87933,0 0 18px #19b87940;animation:successPulse 2s ease-in-out infinite}@keyframes successPulse{0%,100%{box-shadow:0 0 0 2px #19b87926,0 0 12px #19b87926}50%{box-shadow:0 0 0 3px #19b87970,0 0 22px #19b87960}}.result-time{font-size:22px;font-weight:800;margin:6px 0}.result-price{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}.result-box small{color:var(--muted)}
 #message{font-size:13px;color:var(--muted);margin-top:10px}
+.chart-heading{display:flex;justify-content:space-between;align-items:baseline;margin-top:22px;gap:12px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 8px;color:var(--muted);font-size:11px}
+.chart-legend span{display:inline-flex;align-items:center;gap:5px}
+.legend-dot{display:inline-block;width:8px;height:8px;border-radius:2px}
+.price-chart-scroll{overflow-x:auto;overflow-y:hidden;background:#111c2a;border-radius:12px;padding:12px 10px 6px;overscroll-behavior-x:contain}
+.price-chart{height:166px;display:flex;align-items:stretch;gap:2px;min-width:100%;width:max-content}
+.chart-column{height:100%;width:5px;flex:0 0 5px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.chart-bar{width:100%;min-height:2px;border-radius:3px 3px 0 0}
+.chart-tick{height:18px;font-size:9px;color:var(--muted);white-space:nowrap;position:absolute;bottom:-19px;left:0;transform:translateX(-35%)}
+.chart-caption{margin-top:25px;font-size:11px}
 </style>
 </head>
 <body><main>
@@ -42,6 +52,12 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <div class="meta"><span id="updated">Päivitetään…</span><span id="count">–</span></div>
 <button id="refresh" type="button">Päivitä hinta</button>
 <div id="message" role="status"></div>
+<div class="chart-heading"><strong>Tiedossa olevat varttihinnat</strong><span class="note">snt/kWh</span></div>
+<div class="chart-legend"><span><i class="legend-dot" style="background:var(--green)"></i>Alle keskiarvon</span><span><i class="legend-dot" style="background:var(--red)"></i>Yli keskiarvon</span><span><i class="legend-dot" style="background:var(--yellow)"></i>Sama</span></div>
+<div class="price-chart-scroll" aria-label="Varttihintojen pylväsdiagrammi">
+  <div id="priceChart" class="price-chart"><div class="note">Hintakaavio latautuu…</div></div>
+</div>
+<p class="note chart-caption" id="chartCaption">Pylväät näyttävät julkaistut tulevat varttihinnat.</p>
 </section>
 <section class="card" aria-live="polite">
 <strong>Halvin sopiva aikaikkuna</strong>
@@ -193,6 +209,27 @@ function findCheapestWindow(future,minutes,startTime,deadline){
  }
  return best;
 }
+function renderPriceChart(){
+ const chart=$('priceChart');
+ if(!availableRows.length||monthAverage===null){chart.innerHTML='<div class="note">Hintakaavioon ei ole vielä hintatietoja.</div>';return;}
+ const now=Math.floor(Date.now()/QUARTER)*QUARTER;
+ const rows=availableRows.filter(x=>x.date.getTime()>=now).sort((a,b)=>a.date-b.date);
+ if(!rows.length){chart.innerHTML='<div class="note">Tulevia julkaistuja varttihintoja ei ole saatavilla.</div>';return;}
+ const min=Math.min(...rows.map(x=>x.price),monthAverage),max=Math.max(...rows.map(x=>x.price),monthAverage);
+ const span=Math.max(max-min,0.01);
+ chart.style.width=Math.max(100,rows.length*7)+'px';
+ chart.innerHTML=rows.map((x,i)=>{
+  const delta=x.price-monthAverage;
+  const color=Math.abs(delta)<0.0001?'var(--yellow)':delta<0?'var(--green)':'var(--red)';
+  const height=12+((x.price-min)/span)*126;
+  const end=new Date(x.date.getTime()+QUARTER);
+  const title=fiDateTime(x.date)+'–'+fiTime(end)+' · '+fmt(x.price)+' · '+(Math.abs(delta)<0.0001?'kuukauden keskiarvo':delta<0?'alle keskiarvon':'yli keskiarvon');
+  const p=helsinkiTimeParts(x.date);
+  const tick=p.hour==='00'&&p.minute==='00'?'<span class="chart-tick">'+new Intl.DateTimeFormat('fi-FI',{timeZone:'Europe/Helsinki',day:'numeric',month:'numeric'}).format(x.date)+'</span>':'';
+  return '<div class="chart-column" title="'+title.replace(/"/g,'&quot;')+'"><div class="chart-bar" style="height:'+height+'px;background:'+color+'"></div>'+tick+'</div>';
+ }).join('');
+ $('chartCaption').textContent=rows.length+' julkaistua varttia · hinnat nykyhetkestä eteenpäin. Pylvästä napauttamalla näet tarkan hinnan ja ajankohdan.';
+}
 function renderBestWindow(){
  if(monthAverage===null)return;
  const minutes=Number($('duration').value),startTime=getStartTime(),deadline=getDeadline();
@@ -274,7 +311,7 @@ async function load(){
   const chosen=current||past[0];
   if(!chosen)throw Error('Voimassa olevaa tai aiempaa varttihintaa ei löytynyt.');
   const avg=monthRows.reduce((s,x)=>s+x.price,0)/monthRows.length,diff=chosen.price-avg;
-  availableRows=all;monthAverage=avg;renderBestWindow();
+  availableRows=all;monthAverage=avg;renderPriceChart();renderBestWindow();
   const below=Math.abs(diff)<0.0001;
   $('current').innerHTML=fmt(chosen.price)+' <span class="unit">sis. ALV</span>';
   $('average').textContent=fmt(avg);
