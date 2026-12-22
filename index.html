@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101827">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Oomi-vahti">
+<meta name="apple-mobile-web-app-title" content="Kulutusvahti">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
-<title>Oomi Kulutusvahti</title>
+<title>Kulutusvahti</title>
 <style>
 :root{color-scheme:dark;--bg:#101827;--panel:#1b2738;--muted:#aab7c8;--green:#19b879;--red:#f05d63;--yellow:#f3bd4f}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#17263a,#0d1421 65%);color:#f5f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
@@ -46,7 +46,7 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 </head>
 <body><main>
 <div class="eyebrow">Sähkön spot-hinnan seuranta</div>
-<h1>Oomi Kulutusvahti</h1>
+<h1>Kulutusvahti</h1>
 <p class="sub">Nykyinen varttihinta verrattuna tämän kuun keskiarvoon</p>
 <section class="card" aria-live="polite">
 <div id="status" class="status"><span class="dot"></span><span>Haetaan hintatietoja…</span></div>
@@ -106,9 +106,9 @@ a{color:#a9d2ff}.footer{color:#8190a4;font-size:11px;line-height:1.5;text-align:
 <section class="card">
 <strong>Miten värit toimivat?</strong>
 <p class="note"><span class="green">Vihreä</span>: varttihinta on kuukauden keskiarvoa edullisempi. <span class="red">Punainen</span>: varttihinta on keskiarvoa kalliimpi.</p>
-<p class="note">Vertailu käyttää kuukauden julkaistujen varttihintojen tavallista keskiarvoa. Se ei ole Oomin laskutus- tai kulutuspainotettu keskihinta eikä lue kodin sähkönkulutusta. Näyttöhinnassa on mukana 25,5 % ALV.</p>
+<p class="note">Vertailu käyttää kuukauden julkaistujen varttihintojen tavallista keskiarvoa. Se ei ole sähkönmyyjän laskutus- tai kulutuspainotettu keskihinta eikä lue kodin sähkönkulutusta. Näyttöhinnassa on mukana 25,5 % ALV.</p>
 </section>
-<div class="footer">Hintatiedot: Volton Public Data API · Tarkistaa uusimman hintasyötteen 5 minuutin välein sovelluksen ollessa auki. Hintalähde päivittyy yleensä tunnin välein.<br>Ei Oomin virallinen sovellus.</div>
+<div class="footer">Hintatiedot: Volton Public Data API · Tarkistaa uusimman hintasyötteen 5 minuutin välein sovelluksen ollessa auki. Hintalähde päivittyy yleensä tunnin välein.</div>
 </main>
 <script>
 const BASE='https://public-data.volton.energy/v1/day-ahead-spot-fi/';
@@ -159,7 +159,7 @@ function shiftIsoDate(iso,days){
 function initializeDeadlineDate(){
  const today=isoDateFromParts(helsinkiDateParts(new Date()));
  let savedDeadline=null,savedStart=null;
- try{savedDeadline=localStorage.getItem('oomiDeadlineDate');savedStart=localStorage.getItem('oomiStartDate');}catch(e){}
+ try{savedDeadline=localStorage.getItem('kulutusvahtiDeadlineDate');savedStart=localStorage.getItem('kulutusvahtiStartDate');}catch(e){}
  selectedDeadlineDate=savedDeadline&&/^\d{4}-\d{2}-\d{2}$/.test(savedDeadline)&&savedDeadline>=today?savedDeadline:today;
  selectedStartDate=savedStart&&/^\d{4}-\d{2}-\d{2}$/.test(savedStart)&&savedStart>=today?savedStart:today;
  updateDeadlineDayChoice();updateStartDayChoice();
@@ -168,7 +168,7 @@ function updateDeadlineDayChoice(){
  const today=isoDateFromParts(helsinkiDateParts(new Date()));
  // Vanhentunut "tänään"-valinta siirtyy uuden päivän puolelle keskiyöllä.
  if(!selectedDeadlineDate||selectedDeadlineDate<today)selectedDeadlineDate=today;
- try{localStorage.setItem('oomiDeadlineDate',selectedDeadlineDate);}catch(e){}
+ try{localStorage.setItem('kulutusvahtiDeadlineDate',selectedDeadlineDate);}catch(e){}
  const isToday=selectedDeadlineDate===today;
  const isTomorrow=selectedDeadlineDate===shiftIsoDate(today,1);
  $('deadlineToday').classList.toggle('active',isToday);
@@ -180,7 +180,7 @@ function updateDeadlineDayChoice(){
 function updateStartDayChoice(){
  const today=isoDateFromParts(helsinkiDateParts(new Date()));
  if(!selectedStartDate||selectedStartDate<today)selectedStartDate=today;
- try{localStorage.setItem('oomiStartDate',selectedStartDate);}catch(e){}
+ try{localStorage.setItem('kulutusvahtiStartDate',selectedStartDate);}catch(e){}
  const isToday=selectedStartDate===today;
  $('startToday').classList.toggle('active',isToday);
  $('startToday').setAttribute('aria-pressed',String(isToday));
