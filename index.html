@@ -203,6 +203,19 @@ function getDeadline(){
  return helsinkiLocalToDate(year,month,day,hour,minute);
 }
 initializeDeadlineDate();
+// Aseta aloitusajan oletukseksi sivun avaushetki, pyöristettynä seuraavaan varttiin.
+function initializeStartTime(){
+ const now=new Date(),date=helsinkiDateParts(now),time=helsinkiTimeParts(now);
+ let total=Number(time.hour)*60+Number(time.minute);
+ total=Math.ceil(total/15)*15;
+ if(total>=1440){
+  total=0;
+  if(selectedStartDate===isoDateFromParts(date))selectedStartDate=shiftIsoDate(selectedStartDate,1);
+ }
+ $('startTime').value=String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
+ updateStartDayChoice();
+}
+initializeStartTime();
 function findCheapestWindow(future,minutes,startTime,deadline,maxAverage=Infinity){
  const slots=minutes/15;
  let best=null;
